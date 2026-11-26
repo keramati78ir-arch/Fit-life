@@ -1,0 +1,6 @@
+{
+  "name": "FitLife",
+  "description": "AI-powered fitness coach, bodybuilding trainer, nutrition planner, and progress tracker in English and Persian.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

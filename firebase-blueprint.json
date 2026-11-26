@@ -1,0 +1,296 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user personal fitness profile, body measurements, dietary preferences, and app settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email" },
+        "fullName": { "type": "string", "description": "User full name" },
+        "age": { "type": "integer", "description": "User age in years" },
+        "birthDate": { "type": "string", "description": "Date of birth string" },
+        "gender": { "type": "string", "enum": ["male", "female", "other"] },
+        "heightCm": { "type": "number" },
+        "currentWeightKg": { "type": "number" },
+        "targetWeightKg": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "abdomenCm": { "type": "number" },
+        "chestCm": { "type": "number" },
+        "hipCm": { "type": "number" },
+        "armCm": { "type": "number" },
+        "thighCm": { "type": "number" },
+        "activityLevel": { "type": "string" },
+        "experienceLevel": { "type": "string" },
+        "fitnessLevel": { "type": "string" },
+        "trainingDaysPerWeek": { "type": "integer" },
+        "workoutDurationMin": { "type": "integer" },
+        "trainingLocation": { "type": "string" },
+        "equipment": { "type": "array" },
+        "medicalConditions": { "type": "string" },
+        "injuries": { "type": "string" },
+        "physicalLimitations": { "type": "string" },
+        "allergies": { "type": "string" },
+        "dietaryRestrictions": { "type": "string" },
+        "foodPreferences": { "type": "string" },
+        "goals": { "type": "array" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "fa"] },
+        "themeMode": { "type": "string", "enum": ["dark", "light", "system"] },
+        "dailyWaterGoalMl": { "type": "integer" },
+        "weeklyCardioGoalMin": { "type": "integer" },
+        "voiceCoachEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "xpPoints": { "type": "integer" },
+        "currentStreak": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "fullName", "createdAt", "updatedAt"]
+    },
+    "MeasurementLog": {
+      "title": "MeasurementLog",
+      "description": "Body measurement and private progress photo entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "recordedAtMs": { "type": "integer" },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "waistCm": { "type": "number" },
+        "abdomenCm": { "type": "number" },
+        "chestCm": { "type": "number" },
+        "armCm": { "type": "number" },
+        "thighCm": { "type": "number" },
+        "hipCm": { "type": "number" },
+        "bodyFatPct": { "type": "number" },
+        "notes": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recordedAtMs", "weightKg", "createdAt", "updatedAt"]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Completed or partial workout session record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planDayId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "caloriesBurned": { "type": "integer" },
+        "completionPercent": { "type": "integer" },
+        "completedSets": { "type": "integer" },
+        "totalSets": { "type": "integer" },
+        "totalVolumeKg": { "type": "number" },
+        "completedAtMs": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "durationMinutes", "caloriesBurned", "completionPercent", "completedSets", "totalSets", "totalVolumeKg", "completedAtMs", "createdAt", "updatedAt"]
+    },
+    "NutritionLog": {
+      "title": "NutritionLog",
+      "description": "Daily logged meal, favorite marker, or hydration entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "mealType": { "type": "string" },
+        "mealName": { "type": "string" },
+        "calories": { "type": "integer" },
+        "proteinG": { "type": "integer" },
+        "carbsG": { "type": "integer" },
+        "fatG": { "type": "integer" },
+        "waterMl": { "type": "integer" },
+        "favorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateKey", "mealType", "mealName", "calories", "proteinG", "carbsG", "fatG", "waterMl", "favorite", "createdAt", "updatedAt"]
+    },
+    "WeeklyPlan": {
+      "title": "WeeklyPlan",
+      "description": "Personalized 7-day workout schedule stored as native lists and maps.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "goalSummary": { "type": "string" },
+        "days": { "type": "array" },
+        "generatedByAi": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "goalSummary", "days", "generatedByAi", "createdAt", "updatedAt"]
+    },
+    "MealPlan": {
+      "title": "MealPlan",
+      "description": "Personalized nutrition plan and grocery shopping list.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dietCategory": { "type": "string" },
+        "dailyCalories": { "type": "integer" },
+        "proteinG": { "type": "integer" },
+        "carbsG": { "type": "integer" },
+        "fatG": { "type": "integer" },
+        "meals": { "type": "array" },
+        "groceryList": { "type": "array" },
+        "generatedByAi": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dietCategory", "dailyCalories", "proteinG", "carbsG", "fatG", "meals", "groceryList", "generatedByAi", "createdAt", "updatedAt"]
+    },
+    "ReminderConfig": {
+      "title": "ReminderConfig",
+      "description": "Smart reminder configuration for workouts, meals, water, weight, and rest days.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "reminderType": { "type": "string" },
+        "title": { "type": "string" },
+        "hour": { "type": "integer" },
+        "minute": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reminderType", "title", "hour", "minute", "enabled", "createdAt", "updatedAt"]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "AI Personal Fitness Coach conversation turn.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-managed admin allowlist document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "CatalogExercise": {
+      "title": "CatalogExercise",
+      "description": "Admin-managed custom exercise library item.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string" },
+        "nameFa": { "type": "string" },
+        "muscleGroup": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "instructionsEn": { "type": "string" },
+        "instructionsFa": { "type": "string" },
+        "sets": { "type": "integer" },
+        "reps": { "type": "string" },
+        "restSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameFa", "muscleGroup", "difficulty", "instructionsEn", "instructionsFa", "sets", "reps", "restSeconds", "createdAt", "updatedAt"]
+    },
+    "CatalogProgram": {
+      "title": "CatalogProgram",
+      "description": "Admin-managed workout program or educational guide.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleFa": { "type": "string" },
+        "programType": { "type": "string" },
+        "level": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "estimatedCalories": { "type": "integer" },
+        "summaryEn": { "type": "string" },
+        "summaryFa": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleFa", "programType", "level", "durationMinutes", "estimatedCalories", "summaryEn", "summaryFa", "createdAt", "updatedAt"]
+    },
+    "CatalogMeal": {
+      "title": "CatalogMeal",
+      "description": "Admin-managed nutrition meal or food entry.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string" },
+        "nameFa": { "type": "string" },
+        "dietCategory": { "type": "string" },
+        "mealType": { "type": "string" },
+        "calories": { "type": "integer" },
+        "proteinG": { "type": "integer" },
+        "carbsG": { "type": "integer" },
+        "fatG": { "type": "integer" },
+        "cookingMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameFa", "dietCategory", "mealType", "calories", "proteinG", "carbsG", "fatG", "cookingMinutes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated by UID"
+    },
+    "/users/{userId}/measurement_logs/{logId}": {
+      "schema": { "$ref": "#/entities/MeasurementLog" },
+      "description": "User body measurement history"
+    },
+    "/users/{userId}/workout_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkoutLog" },
+      "description": "User workout completion logs"
+    },
+    "/users/{userId}/nutrition_logs/{logId}": {
+      "schema": { "$ref": "#/entities/NutritionLog" },
+      "description": "User daily nutrition and water logs"
+    },
+    "/users/{userId}/weekly_plans/{planId}": {
+      "schema": { "$ref": "#/entities/WeeklyPlan" },
+      "description": "User personalized weekly workout plans"
+    },
+    "/users/{userId}/meal_plans/{planId}": {
+      "schema": { "$ref": "#/entities/MealPlan" },
+      "description": "User personalized AI meal plans"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderConfig" },
+      "description": "User smart reminder schedules"
+    },
+    "/users/{userId}/coach_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoachMessage" },
+      "description": "AI fitness coach chat messages"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin allowlist"
+    },
+    "/catalog_exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/CatalogExercise" },
+      "description": "Admin-managed exercises"
+    },
+    "/catalog_programs/{programId}": {
+      "schema": { "$ref": "#/entities/CatalogProgram" },
+      "description": "Admin-managed training programs"
+    },
+    "/catalog_meals/{mealId}": {
+      "schema": { "$ref": "#/entities/CatalogMeal" },
+      "description": "Admin-managed meals"
+    }
+  }
+}
