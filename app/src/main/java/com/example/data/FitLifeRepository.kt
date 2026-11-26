@@ -34,13 +34,13 @@ import org.json.JSONObject
 class FitLifeRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : FitLifeDataSource {
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
 
-    suspend fun checkIsAdmin(uid: String): Boolean {
+    override suspend fun checkIsAdmin(uid: String): Boolean {
         val current = auth.currentUser
         if (current != null && current.email == BOOTSTRAPPED_ADMIN_EMAIL && current.isEmailVerified) {
             return true
@@ -53,7 +53,7 @@ class FitLifeRepository(
         }
     }
 
-    fun observeProfile(userId: String): Flow<UserProfile?> =
+    override fun observeProfile(userId: String): Flow<UserProfile?> =
         db.collection("users").document(userId)
             .snapshots()
             .map { snapshot ->
@@ -65,7 +65,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.GET, "users/$userId", userId)
             }
 
-    fun observeMeasurements(userId: String): Flow<List<MeasurementLog>> =
+    override fun observeMeasurements(userId: String): Flow<List<MeasurementLog>> =
         db.collection("users").document(userId).collection("measurement_logs")
             .orderBy("recordedAtMs", Query.Direction.DESCENDING)
             .snapshots()
@@ -74,7 +74,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/measurement_logs", userId)
             }
 
-    fun observeWorkoutLogs(userId: String): Flow<List<WorkoutLog>> =
+    override fun observeWorkoutLogs(userId: String): Flow<List<WorkoutLog>> =
         db.collection("users").document(userId).collection("workout_logs")
             .orderBy("completedAtMs", Query.Direction.DESCENDING)
             .snapshots()
@@ -83,7 +83,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/workout_logs", userId)
             }
 
-    fun observeNutritionLogs(userId: String): Flow<List<NutritionLog>> =
+    override fun observeNutritionLogs(userId: String): Flow<List<NutritionLog>> =
         db.collection("users").document(userId).collection("nutrition_logs")
             .snapshots()
             .map { it.toObjects(NutritionLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -91,7 +91,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/nutrition_logs", userId)
             }
 
-    fun observeWeeklyPlans(userId: String): Flow<List<WeeklyPlan>> =
+    override fun observeWeeklyPlans(userId: String): Flow<List<WeeklyPlan>> =
         db.collection("users").document(userId).collection("weekly_plans")
             .snapshots()
             .map { it.toObjects(WeeklyPlan::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -99,7 +99,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/weekly_plans", userId)
             }
 
-    fun observeMealPlans(userId: String): Flow<List<MealPlan>> =
+    override fun observeMealPlans(userId: String): Flow<List<MealPlan>> =
         db.collection("users").document(userId).collection("meal_plans")
             .snapshots()
             .map { it.toObjects(MealPlan::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -107,7 +107,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/meal_plans", userId)
             }
 
-    fun observeReminders(userId: String): Flow<List<ReminderConfig>> =
+    override fun observeReminders(userId: String): Flow<List<ReminderConfig>> =
         db.collection("users").document(userId).collection("reminders")
             .snapshots()
             .map { it.toObjects(ReminderConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -115,7 +115,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/reminders", userId)
             }
 
-    fun observeCoachMessages(userId: String): Flow<List<CoachMessage>> =
+    override fun observeCoachMessages(userId: String): Flow<List<CoachMessage>> =
         db.collection("users").document(userId).collection("coach_messages")
             .snapshots()
             .map { snapshot ->
@@ -126,7 +126,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "users/$userId/coach_messages", userId)
             }
 
-    fun observeCatalogExercises(): Flow<List<CatalogExercise>> =
+    override fun observeCatalogExercises(): Flow<List<CatalogExercise>> =
         db.collection("catalog_exercises")
             .snapshots()
             .map { it.toObjects(CatalogExercise::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -134,7 +134,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "catalog_exercises", auth.currentUser?.uid)
             }
 
-    fun observeCatalogPrograms(): Flow<List<CatalogProgram>> =
+    override fun observeCatalogPrograms(): Flow<List<CatalogProgram>> =
         db.collection("catalog_programs")
             .snapshots()
             .map { it.toObjects(CatalogProgram::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -142,7 +142,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "catalog_programs", auth.currentUser?.uid)
             }
 
-    fun observeCatalogMeals(): Flow<List<CatalogMeal>> =
+    override fun observeCatalogMeals(): Flow<List<CatalogMeal>> =
         db.collection("catalog_meals")
             .snapshots()
             .map { it.toObjects(CatalogMeal::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -150,7 +150,7 @@ class FitLifeRepository(
                 unwrapAndLog(error, OperationType.LIST, "catalog_meals", auth.currentUser?.uid)
             }
 
-    suspend fun fetchAllUsersForAdmin(): Result<List<UserProfile>> = try {
+    override suspend fun fetchAllUsersForAdmin(): Result<List<UserProfile>> = try {
         requireUserId()
         val snap = db.collection("users").get().await()
         Result.success(snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
@@ -161,7 +161,7 @@ class FitLifeRepository(
         Result.failure(e)
     }
 
-    suspend fun saveProfile(profile: UserProfile): Result<Unit> {
+    override suspend fun saveProfile(profile: UserProfile): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}"
         return try {
             val uid = requireUserId()
@@ -182,7 +182,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun updateLanguageAndTheme(language: String, themeMode: String): Result<Unit> {
+    override suspend fun updateLanguageAndTheme(language: String, themeMode: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}"
         return try {
             val uid = requireUserId()
@@ -207,7 +207,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun addMeasurement(log: MeasurementLog): Result<Unit> {
+    override suspend fun addMeasurement(log: MeasurementLog): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/measurement_logs"
         return try {
             val uid = requireUserId()
@@ -223,7 +223,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun addWorkoutLog(log: WorkoutLog): Result<Unit> {
+    override suspend fun addWorkoutLog(log: WorkoutLog): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/workout_logs"
         return try {
             val uid = requireUserId()
@@ -239,7 +239,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun addNutritionLog(log: NutritionLog): Result<Unit> {
+    override suspend fun addNutritionLog(log: NutritionLog): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/nutrition_logs"
         return try {
             val uid = requireUserId()
@@ -255,7 +255,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun toggleNutritionFavorite(logId: String, favorite: Boolean): Result<Unit> {
+    override suspend fun toggleNutritionFavorite(logId: String, favorite: Boolean): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/nutrition_logs/$logId"
         return try {
             val uid = requireUserId()
@@ -272,7 +272,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun saveWeeklyPlan(plan: WeeklyPlan): Result<Unit> {
+    override suspend fun saveWeeklyPlan(plan: WeeklyPlan): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/weekly_plans/current"
         return try {
             val uid = requireUserId()
@@ -301,7 +301,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun saveMealPlan(plan: MealPlan): Result<Unit> {
+    override suspend fun saveMealPlan(plan: MealPlan): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/meal_plans/current"
         return try {
             val uid = requireUserId()
@@ -334,7 +334,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun saveReminder(reminder: ReminderConfig): Result<Unit> {
+    override suspend fun saveReminder(reminder: ReminderConfig): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/reminders"
         return try {
             val uid = requireUserId()
@@ -365,7 +365,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun addCoachMessage(role: String, text: String): Result<Unit> {
+    override suspend fun addCoachMessage(role: String, text: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/coach_messages"
         return try {
             val uid = requireUserId()
@@ -381,7 +381,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun clearCoachMessages(): Result<Unit> {
+    override suspend fun clearCoachMessages(): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauth"}/coach_messages"
         return try {
             val uid = requireUserId()
@@ -399,7 +399,7 @@ class FitLifeRepository(
     }
 
     // Admin CMS CRUD
-    suspend fun adminSaveExercise(exercise: CatalogExercise): Result<Unit> {
+    override suspend fun adminSaveExercise(exercise: CatalogExercise): Result<Unit> {
         val id = exercise.id.ifBlank { "ex_${System.currentTimeMillis()}" }
         val docPath = "catalog_exercises/$id"
         return try {
@@ -414,7 +414,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun adminDeleteExercise(id: String): Result<Unit> = try {
+    override suspend fun adminDeleteExercise(id: String): Result<Unit> = try {
         requireUserId()
         db.collection("catalog_exercises").document(id).delete().await()
         Result.success(Unit)
@@ -425,7 +425,7 @@ class FitLifeRepository(
         Result.failure(e)
     }
 
-    suspend fun adminSaveProgram(program: CatalogProgram): Result<Unit> {
+    override suspend fun adminSaveProgram(program: CatalogProgram): Result<Unit> {
         val id = program.id.ifBlank { "prog_${System.currentTimeMillis()}" }
         return try {
             requireUserId()
@@ -439,7 +439,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun adminDeleteProgram(id: String): Result<Unit> = try {
+    override suspend fun adminDeleteProgram(id: String): Result<Unit> = try {
         requireUserId()
         db.collection("catalog_programs").document(id).delete().await()
         Result.success(Unit)
@@ -450,7 +450,7 @@ class FitLifeRepository(
         Result.failure(e)
     }
 
-    suspend fun adminSaveMeal(meal: CatalogMeal): Result<Unit> {
+    override suspend fun adminSaveMeal(meal: CatalogMeal): Result<Unit> {
         val id = meal.id.ifBlank { "meal_${System.currentTimeMillis()}" }
         return try {
             requireUserId()
@@ -464,7 +464,7 @@ class FitLifeRepository(
         }
     }
 
-    suspend fun adminDeleteMeal(id: String): Result<Unit> = try {
+    override suspend fun adminDeleteMeal(id: String): Result<Unit> = try {
         requireUserId()
         db.collection("catalog_meals").document(id).delete().await()
         Result.success(Unit)
@@ -475,7 +475,7 @@ class FitLifeRepository(
         Result.failure(e)
     }
 
-    suspend fun exportUserDataJson(userId: String): Result<String> = try {
+    override suspend fun exportUserDataJson(userId: String): Result<String> = try {
         val uid = requireUserId()
         check(uid == userId)
         val userRef = db.collection("users").document(uid)
@@ -498,7 +498,7 @@ class FitLifeRepository(
         Result.failure(e)
     }
 
-    suspend fun deleteAllUserData(userId: String): Result<Unit> = try {
+    override suspend fun deleteAllUserData(userId: String): Result<Unit> = try {
         val uid = requireUserId()
         check(uid == userId)
         val userRef = db.collection("users").document(uid)

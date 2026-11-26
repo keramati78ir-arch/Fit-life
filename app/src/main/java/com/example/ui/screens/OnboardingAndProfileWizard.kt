@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,10 +38,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,44 +66,63 @@ import kotlin.math.roundToInt
 fun OnboardingAndProfileWizard(
     initialProfile: UserProfile,
     isEditingExisting: Boolean,
+    isSaving: Boolean = false,
+    statusMessage: String? = null,
+    onClearStatus: () -> Unit = {},
+    onToggleLanguage: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     onSaveProfile: (UserProfile) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val isFa = strings.isPersian
     var step by remember { mutableIntStateOf(0) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    var fullName by remember(initialProfile) { mutableStateOf(initialProfile.fullName) }
-    var ageStr by remember(initialProfile) { mutableStateOf(initialProfile.age.toString()) }
-    var birthDate by remember(initialProfile) { mutableStateOf(initialProfile.birthDate) }
-    var gender by remember(initialProfile) { mutableStateOf(initialProfile.gender) }
-    var heightStr by remember(initialProfile) { mutableStateOf(initialProfile.heightCm.toString()) }
-    var currentWeightStr by remember(initialProfile) { mutableStateOf(initialProfile.currentWeightKg.toString()) }
-    var targetWeightStr by remember(initialProfile) { mutableStateOf(initialProfile.targetWeightKg.toString()) }
+    LaunchedEffect(statusMessage) {
+        if (!statusMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(statusMessage)
+            onClearStatus()
+        }
+    }
 
-    var waistStr by remember(initialProfile) { mutableStateOf(if (initialProfile.waistCm > 0) initialProfile.waistCm.toString() else "82") }
-    var abdomenStr by remember(initialProfile) { mutableStateOf(if (initialProfile.abdomenCm > 0) initialProfile.abdomenCm.toString() else "85") }
-    var chestStr by remember(initialProfile) { mutableStateOf(if (initialProfile.chestCm > 0) initialProfile.chestCm.toString() else "98") }
-    var hipStr by remember(initialProfile) { mutableStateOf(if (initialProfile.hipCm > 0) initialProfile.hipCm.toString() else "96") }
-    var armStr by remember(initialProfile) { mutableStateOf(if (initialProfile.armCm > 0) initialProfile.armCm.toString() else "34") }
-    var thighStr by remember(initialProfile) { mutableStateOf(if (initialProfile.thighCm > 0) initialProfile.thighCm.toString() else "55") }
+    BackHandler(enabled = step > 0) {
+        validationError = null
+        step--
+    }
 
-    var activityLevel by remember(initialProfile) { mutableStateOf(initialProfile.activityLevel) }
-    var experienceLevel by remember(initialProfile) { mutableStateOf(initialProfile.experienceLevel) }
-    var fitnessLevel by remember(initialProfile) { mutableStateOf(initialProfile.fitnessLevel) }
-    var trainingDays by remember(initialProfile) { mutableIntStateOf(initialProfile.trainingDaysPerWeek) }
-    var workoutDuration by remember(initialProfile) { mutableIntStateOf(initialProfile.workoutDurationMin) }
-    var trainingLocation by remember(initialProfile) { mutableStateOf(initialProfile.trainingLocation) }
-    var equipment by remember(initialProfile) { mutableStateOf(initialProfile.equipment.toSet()) }
+    // Key form state to userId & edit mode so intermediate emissions don't discard unsaved typing
+    var fullName by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.fullName) }
+    var ageStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.age.toString()) }
+    var birthDate by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.birthDate) }
+    var gender by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.gender) }
+    var heightStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.heightCm.toString()) }
+    var currentWeightStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.currentWeightKg.toString()) }
+    var targetWeightStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.targetWeightKg.toString()) }
 
-    var medicalConditions by remember(initialProfile) { mutableStateOf(initialProfile.medicalConditions) }
-    var injuries by remember(initialProfile) { mutableStateOf(initialProfile.injuries) }
-    var physicalLimitations by remember(initialProfile) { mutableStateOf(initialProfile.physicalLimitations) }
-    var allergies by remember(initialProfile) { mutableStateOf(initialProfile.allergies) }
-    var dietaryRestrictions by remember(initialProfile) { mutableStateOf(initialProfile.dietaryRestrictions) }
-    var foodPreferences by remember(initialProfile) { mutableStateOf(initialProfile.foodPreferences) }
+    var waistStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.waistCm > 0) initialProfile.waistCm.toString() else "82") }
+    var abdomenStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.abdomenCm > 0) initialProfile.abdomenCm.toString() else "85") }
+    var chestStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.chestCm > 0) initialProfile.chestCm.toString() else "98") }
+    var hipStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.hipCm > 0) initialProfile.hipCm.toString() else "96") }
+    var armStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.armCm > 0) initialProfile.armCm.toString() else "34") }
+    var thighStr by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(if (initialProfile.thighCm > 0) initialProfile.thighCm.toString() else "55") }
 
-    var selectedGoals by remember(initialProfile) { mutableStateOf(initialProfile.goals.toSet()) }
+    var activityLevel by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.activityLevel) }
+    var experienceLevel by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.experienceLevel) }
+    var fitnessLevel by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.fitnessLevel) }
+    var trainingDays by remember(initialProfile.userId, isEditingExisting) { mutableIntStateOf(initialProfile.trainingDaysPerWeek) }
+    var workoutDuration by remember(initialProfile.userId, isEditingExisting) { mutableIntStateOf(initialProfile.workoutDurationMin) }
+    var trainingLocation by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.trainingLocation) }
+    var equipment by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.equipment.toSet()) }
+
+    var medicalConditions by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.medicalConditions) }
+    var injuries by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.injuries) }
+    var physicalLimitations by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.physicalLimitations) }
+    var allergies by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.allergies) }
+    var dietaryRestrictions by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.dietaryRestrictions) }
+    var foodPreferences by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.foodPreferences) }
+
+    var selectedGoals by remember(initialProfile.userId, isEditingExisting) { mutableStateOf(initialProfile.goals.toSet()) }
 
     val stepTitles = listOf(
         strings.stepBasicInfo,
@@ -104,10 +132,34 @@ fun OnboardingAndProfileWizard(
         strings.stepGoals
     )
 
+    fun validateCurrentStep(): Boolean {
+        if (step == 0) {
+            val ageVal = ageStr.toIntOrNull()
+            val heightVal = heightStr.toDoubleOrNull()
+            val weightVal = currentWeightStr.toDoubleOrNull()
+            val targetVal = targetWeightStr.toDoubleOrNull()
+            validationError = when {
+                fullName.isBlank() -> if (isFa) "لطفاً نام و نام خانوادگی را وارد کنید." else "Please enter your full name."
+                ageVal == null || ageVal !in 12..110 -> if (isFa) "سن باید بین ۱۲ تا ۱۱۰ سال باشد." else "Age must be between 12 and 110."
+                heightVal == null || heightVal !in 100.0..240.0 -> if (isFa) "قد باید بین ۱۰۰ تا ۲۴۰ سانتی‌متر باشد." else "Height must be between 100 and 240 cm."
+                weightVal == null || weightVal !in 30.0..300.0 -> if (isFa) "وزن فعلی باید بین ۳۰ تا ۳۰۰ کیلوگرم باشد." else "Current weight must be between 30 and 300 kg."
+                targetVal == null || targetVal !in 30.0..300.0 -> if (isFa) "وزن هدف باید بین ۳۰ تا ۳۰۰ کیلوگرم باشد." else "Target weight must be between 30 and 300 kg."
+                else -> null
+            }
+            return validationError == null
+        }
+        if (step == 4 && selectedGoals.isEmpty()) {
+            validationError = if (isFa) "حداقل یک هدف ورزشی را انتخاب کنید." else "Please select at least one fitness goal."
+            return false
+        }
+        validationError = null
+        return true
+    }
+
     fun buildProfile(): UserProfile = initialProfile.copy(
-        fullName = fullName.ifBlank { "FitLife Athlete" },
+        fullName = fullName.trim().ifBlank { "FitLife Athlete" },
         age = ageStr.toIntOrNull()?.coerceIn(12, 110) ?: 28,
-        birthDate = birthDate,
+        birthDate = birthDate.trim(),
         gender = gender,
         heightCm = heightStr.toDoubleOrNull()?.coerceIn(100.0, 240.0) ?: 175.0,
         currentWeightKg = currentWeightStr.toDoubleOrNull()?.coerceIn(30.0, 300.0) ?: 75.0,
@@ -125,16 +177,17 @@ fun OnboardingAndProfileWizard(
         workoutDurationMin = workoutDuration,
         trainingLocation = trainingLocation,
         equipment = equipment.toList(),
-        medicalConditions = medicalConditions,
-        injuries = injuries,
-        physicalLimitations = physicalLimitations,
-        allergies = allergies,
-        dietaryRestrictions = dietaryRestrictions,
-        foodPreferences = foodPreferences,
+        medicalConditions = medicalConditions.trim(),
+        injuries = injuries.trim(),
+        physicalLimitations = physicalLimitations.trim(),
+        allergies = allergies.trim(),
+        dietaryRestrictions = dietaryRestrictions.trim(),
+        foodPreferences = foodPreferences.trim(),
         goals = selectedGoals.ifEmpty { setOf("fat_loss") }.toList()
     )
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -151,6 +204,14 @@ fun OnboardingAndProfileWizard(
                     }
                 },
                 actions = {
+                    if (onToggleLanguage != null) {
+                        IconButton(
+                            onClick = onToggleLanguage,
+                            modifier = Modifier.testTag("wizard_language_button")
+                        ) {
+                            Icon(Icons.Default.Language, contentDescription = strings.switchLanguage)
+                        }
+                    }
                     if (!isEditingExisting) {
                         OutlinedButton(
                             onClick = {
@@ -161,6 +222,7 @@ fun OnboardingAndProfileWizard(
                                 )
                                 onSaveProfile(demo)
                             },
+                            enabled = !isSaving,
                             modifier = Modifier.padding(end = 8.dp).testTag("load_demo_profile_button")
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
@@ -190,18 +252,43 @@ fun OnboardingAndProfileWizard(
                     progress = { (step + 1) / stepTitles.size.toFloat() },
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                 )
-                Text(
-                    text = "${step + 1}/${stepTitles.size} · ${stepTitles[step]}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(stepTitles) { idx, title ->
+                        FilterChip(
+                            selected = step == idx,
+                            onClick = {
+                                if (idx <= step || validateCurrentStep()) {
+                                    validationError = null
+                                    step = idx
+                                }
+                            },
+                            label = { Text("${idx + 1}. $title") },
+                            modifier = Modifier.testTag("wizard_step_chip_$idx")
+                        )
+                    }
+                }
+
+                validationError?.let { err ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
 
                 when (step) {
                     0 -> {
                         OutlinedTextField(
                             value = fullName,
-                            onValueChange = { fullName = it },
+                            onValueChange = { fullName = it; validationError = null },
                             label = { Text(strings.fullName) },
                             modifier = Modifier.fillMaxWidth().testTag("input_full_name"),
                             singleLine = true
@@ -209,7 +296,7 @@ fun OnboardingAndProfileWizard(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = ageStr,
-                                onValueChange = { ageStr = it.filter { ch -> ch.isDigit() } },
+                                onValueChange = { ageStr = it.filter { ch -> ch.isDigit() }; validationError = null },
                                 label = { Text(strings.age) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f).testTag("input_age"),
@@ -220,7 +307,7 @@ fun OnboardingAndProfileWizard(
                                 onValueChange = { birthDate = it },
                                 label = { Text(strings.birthDate) },
                                 placeholder = { Text("YYYY-MM-DD") },
-                                modifier = Modifier.weight(1.4f),
+                                modifier = Modifier.weight(1.4f).testTag("input_birth_date"),
                                 singleLine = true
                             )
                         }
@@ -230,33 +317,34 @@ fun OnboardingAndProfileWizard(
                                 FilterChip(
                                     selected = gender == key,
                                     onClick = { gender = key },
-                                    label = { Text(label) }
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("gender_chip_$key")
                                 )
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = heightStr,
-                                onValueChange = { heightStr = it },
+                                onValueChange = { heightStr = it; validationError = null },
                                 label = { Text(strings.heightCm) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).testTag("input_height_cm"),
                                 singleLine = true
                             )
                             OutlinedTextField(
                                 value = currentWeightStr,
-                                onValueChange = { currentWeightStr = it },
+                                onValueChange = { currentWeightStr = it; validationError = null },
                                 label = { Text(strings.currentWeightKg) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).testTag("input_current_weight"),
                                 singleLine = true
                             )
                             OutlinedTextField(
                                 value = targetWeightStr,
-                                onValueChange = { targetWeightStr = it },
+                                onValueChange = { targetWeightStr = it; validationError = null },
                                 label = { Text(strings.targetWeightKg) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).testTag("input_target_weight"),
                                 singleLine = true
                             )
                         }
@@ -264,16 +352,16 @@ fun OnboardingAndProfileWizard(
 
                     1 -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(value = waistStr, onValueChange = { waistStr = it }, label = { Text(strings.waistCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = abdomenStr, onValueChange = { abdomenStr = it }, label = { Text(strings.abdomenCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = waistStr, onValueChange = { waistStr = it }, label = { Text(strings.waistCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_waist_cm"), singleLine = true)
+                            OutlinedTextField(value = abdomenStr, onValueChange = { abdomenStr = it }, label = { Text(strings.abdomenCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_abdomen_cm"), singleLine = true)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(value = chestStr, onValueChange = { chestStr = it }, label = { Text(strings.chestCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = hipStr, onValueChange = { hipStr = it }, label = { Text(strings.hipCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = chestStr, onValueChange = { chestStr = it }, label = { Text(strings.chestCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_chest_cm"), singleLine = true)
+                            OutlinedTextField(value = hipStr, onValueChange = { hipStr = it }, label = { Text(strings.hipCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_hip_cm"), singleLine = true)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(value = armStr, onValueChange = { armStr = it }, label = { Text(strings.armCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = thighStr, onValueChange = { thighStr = it }, label = { Text(strings.thighCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = armStr, onValueChange = { armStr = it }, label = { Text(strings.armCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_arm_cm"), singleLine = true)
+                            OutlinedTextField(value = thighStr, onValueChange = { thighStr = it }, label = { Text(strings.thighCm) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("input_thigh_cm"), singleLine = true)
                         }
                     }
 
@@ -353,12 +441,12 @@ fun OnboardingAndProfileWizard(
                     }
 
                     3 -> {
-                        OutlinedTextField(value = medicalConditions, onValueChange = { medicalConditions = it }, label = { Text(strings.medicalConditions) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = injuries, onValueChange = { injuries = it }, label = { Text(strings.previousInjuries) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = physicalLimitations, onValueChange = { physicalLimitations = it }, label = { Text(strings.physicalLimitations) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = allergies, onValueChange = { allergies = it }, label = { Text(strings.foodAllergies) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = dietaryRestrictions, onValueChange = { dietaryRestrictions = it }, label = { Text(strings.dietaryRestrictions) }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = foodPreferences, onValueChange = { foodPreferences = it }, label = { Text(strings.foodPreferences) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = medicalConditions, onValueChange = { medicalConditions = it }, label = { Text(strings.medicalConditions) }, modifier = Modifier.fillMaxWidth().testTag("input_medical_conditions"))
+                        OutlinedTextField(value = injuries, onValueChange = { injuries = it }, label = { Text(strings.previousInjuries) }, modifier = Modifier.fillMaxWidth().testTag("input_injuries"))
+                        OutlinedTextField(value = physicalLimitations, onValueChange = { physicalLimitations = it }, label = { Text(strings.physicalLimitations) }, modifier = Modifier.fillMaxWidth().testTag("input_limitations"))
+                        OutlinedTextField(value = allergies, onValueChange = { allergies = it }, label = { Text(strings.foodAllergies) }, modifier = Modifier.fillMaxWidth().testTag("input_allergies"))
+                        OutlinedTextField(value = dietaryRestrictions, onValueChange = { dietaryRestrictions = it }, label = { Text(strings.dietaryRestrictions) }, modifier = Modifier.fillMaxWidth().testTag("input_diet_restrictions"))
+                        OutlinedTextField(value = foodPreferences, onValueChange = { foodPreferences = it }, label = { Text(strings.foodPreferences) }, modifier = Modifier.fillMaxWidth().testTag("input_food_preferences"))
                     }
 
                     4 -> {
@@ -371,12 +459,14 @@ fun OnboardingAndProfileWizard(
                                 FilterChip(
                                     selected = id in selectedGoals,
                                     onClick = {
+                                        validationError = null
                                         selectedGoals = if (id in selectedGoals) selectedGoals - id else selectedGoals + id
                                     },
                                     leadingIcon = if (id in selectedGoals) {
                                         { Icon(Icons.Default.Check, contentDescription = null) }
                                     } else null,
-                                    label = { Text(if (isFa) labels.second else labels.first) }
+                                    label = { Text(if (isFa) labels.second else labels.first) },
+                                    modifier = Modifier.testTag("goal_chip_$id")
                                 )
                             }
                         }
@@ -395,7 +485,8 @@ fun OnboardingAndProfileWizard(
                 ) {
                     if (step > 0) {
                         OutlinedButton(
-                            onClick = { step-- },
+                            onClick = { validationError = null; step-- },
+                            enabled = !isSaving,
                             modifier = Modifier.weight(1f).height(52.dp).testTag("wizard_prev_button"),
                             shape = RoundedCornerShape(14.dp)
                         ) {
@@ -404,15 +495,25 @@ fun OnboardingAndProfileWizard(
                     }
                     Button(
                         onClick = {
+                            if (!validateCurrentStep()) return@Button
                             if (step < stepTitles.lastIndex) {
                                 step++
                             } else {
                                 onSaveProfile(buildProfile())
                             }
                         },
+                        enabled = !isSaving,
                         modifier = Modifier.weight(1.4f).height(52.dp).testTag("wizard_next_save_button"),
                         shape = RoundedCornerShape(14.dp)
                     ) {
+                        if (isSaving && step == stepTitles.lastIndex) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
                         Text(
                             if (step < stepTitles.lastIndex) strings.next else strings.saveAndContinue,
                             fontWeight = FontWeight.Bold

@@ -64,9 +64,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.FitLifeAiService
+import com.example.data.FitLifeDataSource
 import com.example.data.FitLifeRepository
+import com.example.data.LocalFitLifeDataSource
 import com.example.data.PreferencesStore
 import com.example.device.VoiceWorkoutCoach
+import com.example.firebase.LocalAuthSession
+import com.example.firebase.UsernameAuthManager
 import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
 import com.example.firebase.signOutUser
@@ -92,6 +96,27 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
+sealed interface ActiveAuthSession {
+    val uid: String
+    val email: String
+    val displayName: String
+    val isCloud: Boolean
+
+    data class CloudGoogle(val user: FirebaseUser) : ActiveAuthSession {
+        override val uid: String get() = user.uid
+        override val email: String get() = user.email.orEmpty()
+        override val displayName: String get() = user.displayName.orEmpty()
+        override val isCloud: Boolean get() = true
+    }
+
+    data class LocalUsername(val session: LocalAuthSession) : ActiveAuthSession {
+        override val uid: String get() = session.userId
+        override val email: String get() = "@${session.username}"
+        override val displayName: String get() = session.fullName
+        override val isCloud: Boolean get() = false
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,6 +127,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appContext = applicationContext
             val preferencesStore = remember { PreferencesStore(appContext) }
+            val usernameAuthManager = remember { UsernameAuthManager(appContext) }
             val aiService = remember { FitLifeAiService() }
             val firestore = remember {
                 FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
@@ -113,19 +139,26 @@ class MainActivity : ComponentActivity() {
 
             val languageCode by preferencesStore.languageFlow.collectAsStateWithLifecycle(initialValue = "fa")
             val themeMode by preferencesStore.themeModeFlow.collectAsStateWithLifecycle(initialValue = "dark")
-            val authUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val firebaseUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val localSession by usernameAuthManager.activeSessionFlow.collectAsStateWithLifecycle(initialValue = null)
             val scope = rememberCoroutineScope()
             val strings = stringsFor(languageCode)
+
+            val activeSession: ActiveAuthSession? = when {
+                firebaseUser != null -> ActiveAuthSession.CloudGoogle(firebaseUser!!)
+                localSession != null -> ActiveAuthSession.LocalUsername(localSession!!)
+                else -> null
+            }
 
             CompositionLocalProvider(LocalAppStrings provides strings) {
                 FitLifeTheme(
                     themeMode = themeMode,
                     isPersian = languageCode == "fa"
                 ) {
-                    val user = authUser
-                    if (user == null) {
+                    if (activeSession == null) {
                         AuthScreen(
-                            onAuthSuccess = { /* authStateFlow triggers recomposition */ },
+                            usernameAuthManager = usernameAuthManager,
+                            onAuthSuccess = { /* authStateFlow / activeSessionFlow triggers recomposition */ },
                             onToggleLanguage = {
                                 scope.launch {
                                     preferencesStore.setLanguage(if (languageCode == "fa") "en" else "fa")
@@ -133,10 +166,11 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                        key(user.uid) {
+                        key(activeSession.uid) {
                             AuthenticatedFitLifeApp(
-                                user = user,
+                                sessionAuth = activeSession,
                                 firestore = firestore,
+                                usernameAuthManager = usernameAuthManager,
                                 aiService = aiService,
                                 preferencesStore = preferencesStore,
                                 voiceCoach = voiceCoach
@@ -152,8 +186,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthenticatedFitLifeApp(
-    user: FirebaseUser,
+    sessionAuth: ActiveAuthSession,
     firestore: FirebaseFirestore,
+    usernameAuthManager: UsernameAuthManager,
     aiService: FitLifeAiService,
     preferencesStore: PreferencesStore,
     voiceCoach: VoiceWorkoutCoach
@@ -164,22 +199,38 @@ private fun AuthenticatedFitLifeApp(
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
+    val dataSource: FitLifeDataSource = remember(sessionAuth.uid, sessionAuth.isCloud) {
+        if (sessionAuth.isCloud) {
+            FitLifeRepository(firestore)
+        } else {
+            LocalFitLifeDataSource(context.applicationContext, sessionAuth.uid)
+        }
+    }
+
     val vm: FitLifeViewModel = viewModel(
-        key = user.uid,
+        key = sessionAuth.uid,
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return FitLifeViewModel(
-                    repository = FitLifeRepository(firestore),
+                    repository = dataSource,
                     aiService = aiService,
                     preferencesStore = preferencesStore,
-                    currentUserId = user.uid,
-                    currentUserEmail = user.email.orEmpty(),
-                    currentUserDisplayName = user.displayName.orEmpty()
+                    currentUserId = sessionAuth.uid,
+                    currentUserEmail = sessionAuth.email,
+                    currentUserDisplayName = sessionAuth.displayName
                 ) as T
             }
         }
     )
+
+    val performSignOut: () -> Unit = {
+        if (sessionAuth.isCloud) {
+            signOutUser(credentialManager, scope)
+        } else {
+            scope.launch { usernameAuthManager.signOut() }
+        }
+    }
 
     val profileState by vm.profileState.collectAsStateWithLifecycle()
     val bodyMetrics by vm.bodyMetricsState.collectAsStateWithLifecycle()
@@ -199,9 +250,11 @@ private fun AuthenticatedFitLifeApp(
     val aiMealLoading by vm.aiMealLoading.collectAsStateWithLifecycle()
     val aiRecipesState by vm.aiRecipesState.collectAsStateWithLifecycle()
     val coachStreamingText by vm.coachStreamingText.collectAsStateWithLifecycle()
+    val coachError by vm.coachError.collectAsStateWithLifecycle()
     val statusBanner by vm.statusBanner.collectAsStateWithLifecycle()
     val exportedJson by vm.exportedJson.collectAsStateWithLifecycle()
     val activeWorkout by vm.activeWorkout.collectAsStateWithLifecycle()
+    val savingProfile by vm.savingProfile.collectAsStateWithLifecycle()
 
     val language by vm.languageState.collectAsStateWithLifecycle()
     val themeMode by vm.themeModeState.collectAsStateWithLifecycle()
@@ -241,7 +294,7 @@ private fun AuthenticatedFitLifeApp(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.error
                     )
-                    Button(onClick = { signOutUser(credentialManager, scope) }) {
+                    Button(onClick = performSignOut) {
                         Text(strings.signOut)
                     }
                 }
@@ -253,13 +306,17 @@ private fun AuthenticatedFitLifeApp(
             if (profile == null || !profile.onboardingCompleted) {
                 OnboardingAndProfileWizard(
                     initialProfile = profile ?: UserProfile(
-                        userId = user.uid,
-                        email = user.email.orEmpty(),
-                        fullName = user.displayName.orEmpty(),
+                        userId = sessionAuth.uid,
+                        email = sessionAuth.email,
+                        fullName = sessionAuth.displayName,
                         preferredLanguage = language,
                         themeMode = themeMode
                     ),
                     isEditingExisting = false,
+                    isSaving = savingProfile,
+                    statusMessage = statusBanner,
+                    onClearStatus = { vm.clearBanner() },
+                    onToggleLanguage = { vm.setLanguage(if (language == "fa") "en" else "fa") },
                     onSaveProfile = { updated -> vm.saveProfile(updated) }
                 )
             } else {
@@ -309,6 +366,10 @@ private fun AuthenticatedFitLifeApp(
                     OnboardingAndProfileWizard(
                         initialProfile = profile,
                         isEditingExisting = true,
+                        isSaving = savingProfile,
+                        statusMessage = statusBanner,
+                        onClearStatus = { vm.clearBanner() },
+                        onToggleLanguage = { vm.setLanguage(if (language == "fa") "en" else "fa") },
                         onBack = { showEditProfile = false },
                         onSaveProfile = { updated ->
                             vm.saveProfile(updated) { showEditProfile = false }
@@ -318,10 +379,14 @@ private fun AuthenticatedFitLifeApp(
                     AiCoachScreen(
                         profile = profile,
                         metrics = bodyMetrics,
+                        weeklyPlan = weeklyPlan,
                         messages = coachMessages,
                         streamingText = coachStreamingText,
+                        coachError = coachError,
                         onBack = { showAiCoach = false },
                         onSendMessage = { vm.sendCoachMessage(it) },
+                        onRetryLastMessage = { vm.retryLastCoachMessage() },
+                        onDismissError = { vm.clearCoachError() },
                         onClearChat = { vm.clearCoachHistory() }
                     )
                 } else if (showAdminDashboard && isAdmin) {
@@ -477,7 +542,8 @@ private fun AuthenticatedFitLifeApp(
                                                     )
                                                 }
                                             },
-                                            onSpeakText = { cue -> voiceCoach.speak(cue, isFa) }
+                                            onSpeakText = { cue -> voiceCoach.speak(cue, isFa) },
+                                            onOpenAiCoach = { showAiCoach = true }
                                         )
 
                                         2 -> NutritionHubScreen(
@@ -521,6 +587,7 @@ private fun AuthenticatedFitLifeApp(
                                             themeMode = themeMode,
                                             voiceCoachEnabled = voiceCoachEnabled,
                                             isAdmin = isAdmin,
+                                            isCloudAccount = sessionAuth.isCloud,
                                             reminders = reminders,
                                             exportedJson = exportedJson,
                                             onEditProfile = { showEditProfile = true },
@@ -533,10 +600,14 @@ private fun AuthenticatedFitLifeApp(
                                             onClearExportedJson = { vm.clearExportedJson() },
                                             onDeleteAccountData = {
                                                 vm.deleteAccountAndData {
-                                                    signOutUser(credentialManager, scope)
+                                                    if (!sessionAuth.isCloud) {
+                                                        scope.launch { usernameAuthManager.deleteAccount(sessionAuth.uid) }
+                                                    } else {
+                                                        performSignOut()
+                                                    }
                                                 }
                                             },
-                                            onSignOut = { signOutUser(credentialManager, scope) },
+                                            onSignOut = performSignOut,
                                             onShowMessage = { msg ->
                                                 scope.launch { snackbarHostState.showSnackbar(msg) }
                                             }

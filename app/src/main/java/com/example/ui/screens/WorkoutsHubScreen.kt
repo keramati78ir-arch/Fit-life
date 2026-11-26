@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -97,7 +98,8 @@ fun WorkoutsHubScreen(
     onStartDayWorkout: (PlanDay) -> Unit,
     onStartCustomWorkout: (String, String, List<PlanExercise>, Int) -> Unit,
     onLogCardio: (String, Int, Int) -> Unit,
-    onSpeakText: (String) -> Unit
+    onSpeakText: (String) -> Unit,
+    onOpenAiCoach: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val isFa = strings.isPersian
@@ -176,6 +178,18 @@ fun WorkoutsHubScreen(
                                         Text(strings.voiceCoach, style = MaterialTheme.typography.bodyLarge)
                                     }
                                     Switch(checked = voiceCoachEnabled, onCheckedChange = onToggleVoiceCoach)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenAiCoach,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("workouts_ask_ai_coach_button"),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(strings.askCoachAboutRoutine, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -322,7 +336,30 @@ fun WorkoutsHubScreen(
                                     modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(if (isFa) ex.nameFa else ex.nameEn, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isFa) ex.nameFa else ex.nameEn,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = "3D",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         "${ex.category} · ${ex.difficulty} · ${ex.sets}×${ex.reps}",
                                         style = MaterialTheme.typography.labelMedium,
@@ -571,7 +608,9 @@ fun WorkoutsHubScreen(
                                 ExercisePoseAnimationCard(
                                     poseType = move.poseType,
                                     startLabel = strings.startPosition,
-                                    endLabel = strings.endPosition
+                                    endLabel = strings.endPosition,
+                                    muscleCategory = move.targetEn,
+                                    exerciseId = move.id
                                 )
                                 Text(if (isFa) move.instructionsFa else move.instructionsEn, style = MaterialTheme.typography.bodyMedium)
                                 OutlinedButton(onClick = {
@@ -605,7 +644,9 @@ fun WorkoutsHubScreen(
                 ExercisePoseAnimationCard(
                     poseType = ex.poseType,
                     startLabel = strings.startPosition,
-                    endLabel = strings.endPosition
+                    endLabel = strings.endPosition,
+                    muscleCategory = ex.category,
+                    exerciseId = ex.id
                 )
 
                 Text("${strings.primaryMuscles}: ${if (isFa) ex.primaryMusclesFa else ex.primaryMusclesEn}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -766,7 +807,9 @@ fun ActiveWorkoutPlayerScreen(
                 ExercisePoseAnimationCard(
                     poseType = catalogMatch?.poseType ?: com.example.model.ExercisePoseType.PRESS,
                     startLabel = strings.startPosition,
-                    endLabel = strings.endPosition
+                    endLabel = strings.endPosition,
+                    muscleCategory = catalogMatch?.category ?: currentEx.planExercise.muscleGroup,
+                    exerciseId = currentEx.planExercise.exerciseId
                 )
 
                 Row(

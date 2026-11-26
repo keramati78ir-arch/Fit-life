@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FitLifeAiService
 import com.example.data.FitLifeCatalog
-import com.example.data.FitLifeRepository
+import com.example.data.FitLifeDataSource
 import com.example.data.PreferencesStore
 import com.example.domain.BodyMetricsCalculator
 import com.example.domain.SmartBodyMetrics
@@ -80,7 +80,7 @@ data class ActiveWorkoutState(
 }
 
 class FitLifeViewModel(
-    private val repository: FitLifeRepository,
+    private val repository: FitLifeDataSource,
     private val aiService: FitLifeAiService,
     private val preferencesStore: PreferencesStore,
     val currentUserId: String,
@@ -196,6 +196,11 @@ class FitLifeViewModel(
     private val _coachStreamingText = MutableStateFlow<String?>(null)
     val coachStreamingText: StateFlow<String?> = _coachStreamingText.asStateFlow()
 
+    private val _coachError = MutableStateFlow<String?>(null)
+    val coachError: StateFlow<String?> = _coachError.asStateFlow()
+
+    private var lastCoachQuestion: String? = null
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
@@ -204,6 +209,9 @@ class FitLifeViewModel(
 
     private val _activeWorkout = MutableStateFlow<ActiveWorkoutState?>(null)
     val activeWorkout: StateFlow<ActiveWorkoutState?> = _activeWorkout.asStateFlow()
+
+    private val _savingProfile = MutableStateFlow(false)
+    val savingProfile: StateFlow<Boolean> = _savingProfile.asStateFlow()
 
     private var timerJob: Job? = null
 
@@ -249,41 +257,46 @@ class FitLifeViewModel(
 
     fun saveProfile(profile: UserProfile, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
-            val enriched = profile.copy(
-                userId = currentUserId,
-                email = currentUserEmail.ifBlank { profile.email },
-                preferredLanguage = languageState.value,
-                themeMode = themeModeState.value,
-                onboardingCompleted = true
-            )
-            repository.saveProfile(enriched)
-                .onSuccess {
-                    // Record initial measurement snapshot if measurements list is empty
-                    val currMeasurements = (measurementsState.value as? UiState.Success)?.data.orEmpty()
-                    if (currMeasurements.isEmpty()) {
-                        val metrics = BodyMetricsCalculator.calculate(enriched)
-                        repository.addMeasurement(
-                            MeasurementLog(
-                                userId = currentUserId,
-                                recordedAtMs = System.currentTimeMillis(),
-                                weightKg = enriched.currentWeightKg,
-                                heightCm = enriched.heightCm,
-                                waistCm = enriched.waistCm,
-                                abdomenCm = enriched.abdomenCm,
-                                chestCm = enriched.chestCm,
-                                armCm = enriched.armCm,
-                                thighCm = enriched.thighCm,
-                                hipCm = enriched.hipCm,
-                                bodyFatPct = metrics.estimatedBodyFatPct ?: 0.0,
-                                notes = "Initial baseline"
+            _savingProfile.value = true
+            try {
+                val enriched = profile.copy(
+                    userId = currentUserId,
+                    email = currentUserEmail.ifBlank { profile.email },
+                    preferredLanguage = languageState.value,
+                    themeMode = themeModeState.value,
+                    onboardingCompleted = true
+                )
+                repository.saveProfile(enriched)
+                    .onSuccess {
+                        // Record initial measurement snapshot if measurements list is empty
+                        val currMeasurements = (measurementsState.value as? UiState.Success)?.data.orEmpty()
+                        if (currMeasurements.isEmpty()) {
+                            val metrics = BodyMetricsCalculator.calculate(enriched)
+                            repository.addMeasurement(
+                                MeasurementLog(
+                                    userId = currentUserId,
+                                    recordedAtMs = System.currentTimeMillis(),
+                                    weightKg = enriched.currentWeightKg,
+                                    heightCm = enriched.heightCm,
+                                    waistCm = enriched.waistCm,
+                                    abdomenCm = enriched.abdomenCm,
+                                    chestCm = enriched.chestCm,
+                                    armCm = enriched.armCm,
+                                    thighCm = enriched.thighCm,
+                                    hipCm = enriched.hipCm,
+                                    bodyFatPct = metrics.estimatedBodyFatPct ?: 0.0,
+                                    notes = "Initial baseline"
+                                )
                             )
-                        )
+                        }
+                        onSaved()
                     }
-                    onSaved()
-                }
-                .onFailure {
-                    _statusBanner.value = it.localizedMessage ?: "Failed to save profile"
-                }
+                    .onFailure {
+                        _statusBanner.value = it.localizedMessage ?: "Failed to save profile"
+                    }
+            } finally {
+                _savingProfile.value = false
+            }
         }
     }
 
@@ -632,17 +645,38 @@ class FitLifeViewModel(
     }
 
     // AI Coach Chat
+    fun clearCoachError() {
+        _coachError.value = null
+    }
+
+    fun retryLastCoachMessage() {
+        val question = lastCoachQuestion ?: return
+        val existing = coachMessagesState.value
+        val alreadyPersisted = existing.lastOrNull()?.let { it.role == "user" && it.text == question } == true
+        sendCoachMessageInternal(question, persistUserMessage = !alreadyPersisted)
+    }
+
     fun sendCoachMessage(question: String) {
         val clean = question.trim()
         if (clean.isBlank()) return
+        sendCoachMessageInternal(clean, persistUserMessage = true)
+    }
+
+    private fun sendCoachMessageInternal(clean: String, persistUserMessage: Boolean) {
         viewModelScope.launch {
-            repository.addCoachMessage("user", clean)
+            _coachError.value = null
+            lastCoachQuestion = clean
+            if (persistUserMessage) {
+                repository.addCoachMessage("user", clean)
+            }
             val profile = (profileState.value as? UiState.Success)?.data ?: UserProfile(
                 userId = currentUserId,
                 email = currentUserEmail,
                 fullName = currentUserDisplayName
             )
             val metrics = bodyMetricsState.value
+            val weeklyPlan = weeklyPlanState.value
+            val mealPlan = mealPlanState.value
             val recentWorkouts = (workoutLogsState.value as? UiState.Success)?.data.orEmpty()
             val history = coachMessagesState.value
             val isPersian = languageState.value == "fa"
@@ -653,6 +687,8 @@ class FitLifeViewModel(
                 aiService.streamCoachReply(
                     profile = profile,
                     metrics = metrics,
+                    weeklyPlan = weeklyPlan,
+                    mealPlan = mealPlan,
                     recentWorkouts = recentWorkouts,
                     history = history,
                     userQuestion = clean,
@@ -668,7 +704,12 @@ class FitLifeViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(VM_TAG, "Coach stream error", e)
-                _statusBanner.value = e.localizedMessage ?: "AI Coach failed to respond."
+                val fallback = if (isPersian) {
+                    "خطا در دریافت پاسخ از مربی هوشمند. لطفاً اتصال اینترنت را بررسی کرده و دوباره تلاش کنید."
+                } else {
+                    "AI Coach could not respond right now. Please check your connection and try again."
+                }
+                _coachError.value = e.localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
             } finally {
                 _coachStreamingText.value = null
             }
@@ -676,6 +717,8 @@ class FitLifeViewModel(
     }
 
     fun clearCoachHistory() {
+        _coachError.value = null
+        lastCoachQuestion = null
         viewModelScope.launch { repository.clearCoachMessages() }
     }
 

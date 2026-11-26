@@ -150,43 +150,98 @@ class FitLifeAiService {
     fun streamCoachReply(
         profile: UserProfile,
         metrics: SmartBodyMetrics,
+        weeklyPlan: WeeklyPlan,
+        mealPlan: MealPlan,
         recentWorkouts: List<WorkoutLog>,
         history: List<CoachMessage>,
         userQuestion: String,
         isPersian: Boolean
     ): Flow<String> = flow {
+        val questionHasPersian = userQuestion.any { it in '\u0600'..'\u06FF' }
+        val targetLang = when {
+            questionHasPersian -> "Persian (Farsi)"
+            userQuestion.any { it in 'A'..'Z' || it in 'a'..'z' } -> "English"
+            isPersian -> "Persian (Farsi)"
+            else -> "English"
+        }
+
         val systemContext = buildString {
             appendLine("You are FitLife AI Personal Fitness & Nutrition Coach.")
-            appendLine("Respond in ${if (isPersian) "Persian (Farsi)" else "English"} clearly, encouragingly, and concisely.")
-            appendLine("Athlete profile: ${profile.fullName}, age ${profile.age}, gender ${profile.gender}, height ${profile.heightCm}cm, weight ${profile.currentWeightKg}kg, target ${profile.targetWeightKg}kg.")
-            appendLine("Calculated metrics: BMI=${metrics.bmi}, BMR=${metrics.bmr}, TDEE=${metrics.tdee}, Calorie Target=${metrics.dailyCalorieTarget} kcal, Protein=${metrics.proteinGrams}g.")
-            appendLine("Fitness level: ${profile.fitnessLevel}, Location: ${profile.trainingLocation}, Equipment: ${profile.equipment.joinToString()}.")
+            appendLine("The athlete may ask questions in either Persian (Farsi) or English.")
+            appendLine("Respond in $targetLang clearly, accurately, encouragingly, and concisely.")
+            appendLine("Athlete profile: ${profile.fullName.ifBlank { "Athlete" }}, age ${profile.age}, gender ${profile.gender}, height ${profile.heightCm}cm, weight ${profile.currentWeightKg}kg, target ${profile.targetWeightKg}kg.")
+            appendLine("Calculated metrics: BMI=${metrics.bmi}, BMR=${metrics.bmr}, TDEE=${metrics.tdee}, Calorie Target=${metrics.dailyCalorieTarget} kcal, Protein=${metrics.proteinGrams}g, Carbs=${metrics.carbsGrams}g, Fat=${metrics.fatGrams}g.")
+            appendLine("Fitness level: ${profile.fitnessLevel}, Location: ${profile.trainingLocation}, Training days/week: ${profile.trainingDaysPerWeek}, Duration: ${profile.workoutDurationMin} min, Equipment: ${profile.equipment.joinToString()}.")
             appendLine("Goals: ${profile.goals.joinToString()}.")
-            if (profile.injuries.isNotBlank()) appendLine("Injuries/Limitations: ${profile.injuries} ${profile.physicalLimitations}")
-            if (profile.medicalConditions.isNotBlank()) appendLine("Medical conditions: ${profile.medicalConditions}. Include a brief reminder to consult a healthcare professional; never provide medical diagnosis.")
-            if (profile.allergies.isNotBlank()) appendLine("Food allergies: ${profile.allergies}")
-            if (recentWorkouts.isNotEmpty()) {
-                appendLine("Recent workouts: ${recentWorkouts.take(3).joinToString { "${it.title} (${it.completionPercent}%, ${it.caloriesBurned} kcal)" }}")
+            if (profile.injuries.isNotBlank() || profile.physicalLimitations.isNotBlank()) {
+                appendLine("Injuries/Limitations: ${profile.injuries} ${profile.physicalLimitations}")
             }
-        }
-
-        val chatHistory = history.takeLast(6).map { msg ->
-            content(if (msg.role == "model") "model" else "user") { text(msg.text) }
-        }
-        val chat = chatModel.startChat(history = listOf(content("user") { text(systemContext) }, content("model") { text("Understood. Ready to coach.") }) + chatHistory)
-
-        val accumulated = StringBuilder()
-        withTimeout(AI_TIMEOUT_MS) {
-            chat.sendMessageStream(userQuestion).collect { chunk ->
-                val part = chunk.text.orEmpty()
-                if (part.isNotEmpty()) {
-                    accumulated.append(part)
-                    emit(accumulated.toString())
+            if (profile.medicalConditions.isNotBlank()) {
+                appendLine("Medical conditions: ${profile.medicalConditions}. Include a brief reminder to consult a healthcare professional; never provide medical diagnosis.")
+            }
+            if (profile.allergies.isNotBlank() || profile.dietaryRestrictions.isNotBlank()) {
+                appendLine("Dietary constraints/Allergies: ${profile.allergies} ${profile.dietaryRestrictions}")
+            }
+            appendLine("--- ACTIVE WEEKLY WORKOUT ROUTINE (${weeklyPlan.title}) ---")
+            appendLine("Summary: ${weeklyPlan.goalSummary}")
+            weeklyPlan.days.sortedBy { it.dayIndex }.forEach { day ->
+                if (day.restDay || day.exercises.isEmpty()) {
+                    appendLine("${day.dayNameEn} / ${day.dayNameFa}: Rest & Recovery (${day.focusEn} / ${day.focusFa})")
+                } else {
+                    val exList = day.exercises.joinToString("; ") { ex ->
+                        "${ex.nameEn} (${ex.nameFa}) [${ex.muscleGroup}] ${ex.sets}x${ex.reps} rest ${ex.restSeconds}s"
+                    }
+                    appendLine("${day.dayNameEn} / ${day.dayNameFa} - ${day.focusEn} (${day.focusFa}, ${day.durationMinutes} min, ~${day.estimatedCalories} kcal): $exList")
                 }
             }
+            appendLine("--- ACTIVE NUTRITION PLAN (${mealPlan.dietCategory}, ${mealPlan.dailyCalories} kcal) ---")
+            if (mealPlan.meals.isNotEmpty()) {
+                appendLine("Meals: ${mealPlan.meals.joinToString("; ") { "${it.mealType}: ${it.nameEn} / ${it.nameFa} (${it.calories} kcal, P:${it.proteinG}g)" }}")
+            }
+            if (recentWorkouts.isNotEmpty()) {
+                appendLine("Recent completed sessions: ${recentWorkouts.take(4).joinToString { "${it.title} (${it.completionPercent}%, ${it.caloriesBurned} kcal)" }}")
+            }
+        }
+
+        val chatHistory = history.takeLast(8).map { msg ->
+            content(if (msg.role == "model") "model" else "user") { text(msg.text) }
+        }
+        val chat = chatModel.startChat(
+            history = listOf(
+                content("user") { text(systemContext) },
+                content("model") { text("Understood. Ready to coach in Persian or English using this athlete's routine and profile.") }
+            ) + chatHistory
+        )
+
+        val accumulated = StringBuilder()
+        try {
+            withTimeout(AI_TIMEOUT_MS) {
+                chat.sendMessageStream(userQuestion).collect { chunk ->
+                    val part = chunk.text.orEmpty()
+                    if (part.isNotEmpty()) {
+                        accumulated.append(part)
+                        emit(accumulated.toString())
+                    }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(AI_TAG, "Coach stream timed out", e)
+            throw Exception(
+                if (questionHasPersian || isPersian) {
+                    "پاسخ مربی هوشمند بیش از ۶۰ ثانیه طول کشید. لطفاً دوباره تلاش کنید."
+                } else {
+                    "AI Coach request timed out after 60 seconds. Please try again."
+                }
+            )
         }
         if (accumulated.isBlank()) {
-            throw IllegalStateException("Coach returned an empty response.")
+            throw IllegalStateException(
+                if (questionHasPersian || isPersian) {
+                    "پاسخی از مربی هوشمند دریافت نشد. لطفاً دوباره امتحان کنید."
+                } else {
+                    "Coach returned an empty response. Please try again."
+                }
+            )
         }
     }
 

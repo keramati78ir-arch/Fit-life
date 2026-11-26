@@ -72,6 +72,7 @@ fun ProfileAndSettingsScreen(
     themeMode: String,
     voiceCoachEnabled: Boolean,
     isAdmin: Boolean,
+    isCloudAccount: Boolean = true,
     reminders: List<ReminderConfig>,
     exportedJson: String?,
     onEditProfile: () -> Unit,
@@ -169,7 +170,14 @@ fun ProfileAndSettingsScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(profile.fullName.ifBlank { "Athlete" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(profile.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (profile.email.isNotBlank()) {
+                                Text(profile.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                text = if (isCloudAccount) strings.cloudAccountBadge else strings.localAccountBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                             Text(
                                 text = "${profile.heightCm} cm · ${profile.currentWeightKg} kg · ${profile.trainingDaysPerWeek}d/wk",
                                 style = MaterialTheme.typography.labelLarge,
